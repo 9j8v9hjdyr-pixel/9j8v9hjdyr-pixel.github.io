@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Esix Data Sorter - Discord Edition</title>
+    <style>
+        /* e621 Classic Color Palette Layout optimized for Discord Panel Viewports */
+        body {
+            background-color: #002855;
+            color: #b4c7df;
+            font-family: Verdana, sans-serif;
+            font-size: 12px;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-wrapper {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+            background: #002855;
+        }
+
+        /* Top Header Board Stats */
+        header {
+            background-color: #011627;
+            padding: 8px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #2e75b6;
+            flex-shrink: 0;
+        }
+
+        .stat-box {
+            font-weight: bold;
+            font-size: 13px;
+        }
+        .score-val { color: #ffca1e; }
+        .health-val { color: #ff3333; }
+
+        /* Core Canvas Engine Sandbox Area */
+        #viewport {
+            flex-grow: 1;
+            position: relative;
+            background-color: #00152b;
+            overflow: hidden;
+        }
+
+        /* Falling Entities (Data Tags) */
+        .tag-block {
+            position: absolute;
+            padding: 6px 12px;
+            background-color: #011627;
+            border: 2px solid #2e75b6;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+            transform: translateX(-50%);
+            transition: border-color 0.15s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .tag-block:active {
+            border-color: #ffca1e;
+        }
+
+        /* Target Receptacles at Bottom of Arena */
+        #receptacle-bar {
+            width: 100%;
+            height: 70px;
+            background-color: #011627;
+            border-top: 2px solid #2e75b6;
+            display: flex;
+            flex-shrink: 0;
+        }
+
+        .bin {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            font-weight: bold;
+            border-right: 1px solid #002855;
+            padding: 4px;
+            box-sizing: border-box;
+            font-size: 11px;
+            transition: background-color 0.1s;
+        }
+        .bin:last-child { border-right: none; }
+        
+        /* e621 Specific Category Tag Color Codes */
+        .bin-artist { color: #f2ac44; background-color: rgba(242, 172, 68, 0.05); }
+        .bin-species { color: #ed5f5f; background-color: rgba(237, 95, 95, 0.05); }
+        .bin-meta { color: #c0a0c0; background-color: rgba(192, 160, 192, 0.05); }
+
+        .bin.flash-green { background-color: #1b5e20 !important; color: #fff; }
+        .bin.flash-red { background-color: #b71c1c !important; color: #fff; }
+
+        /* Overlay Interface Screen Matrices (Menu, Game Over) */
+        .screen-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 40, 85, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            z-index: 50;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        h1 {
+            color: #ffca1e;
+            font-family: 'Courier New', monospace;
+            font-size: 32px;
+            margin: 0 0 10px 0;
+        }
+
+        .btn {
+            background-color: #2e75b6;
+            color: #fff;
+            border: none;
+            padding: 10px 24px;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            border-radius: 4px;
+            margin-top: 15px;
+        }
+        .btn:hover { background-color: #3b91df; }
+
+        /* CSS Rendered Esix Mascot Head Badge Component */
+        .mascot-icon {
+            width: 80px;
+            height: 80px;
+            position: relative;
+            margin-bottom: 15px;
+        }
+        .m-head { width: 60px; height: 60px; background: #2e75b6; border-radius: 50%; position: absolute; bottom: 0; left: 10px; }
+        .m-ear-l, .m-ear-r { width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent; border-bottom: 25px solid #2e75b6; position: absolute; top: 10px; }
+        .m-ear-l { left: 8px; transform: rotate(-15px); }
+        .m-ear-r { right: 8px; transform: rotate(15px); }
+        .m-eye-l, .m-eye-r { width: 8px; height: 8px; background: #ffca1e; border-radius: 50%; position: absolute; top: 35px; }
+        .m-eye-l { left: 24px; }
+        .m-eye-r { right: 24px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <!-- Dashboard Tracking Frame -->
+        <header>
+            <div class="stat-box">Score: <span id="ui-score" class="score-val">0</span></div>
+            <div style="font-weight: bold; color: #79c3e4;">Esix DB Sorter</div>
+            <div class="stat-box">Overflow: <span id="ui-overflow" class="health-val">0/5</span></div>
+        </header>
+
+        <!-- Dynamic Game Loop Space -->
+        <div id="viewport">
+            
+            <!-- START INTERFACE SCREEN -->
+            <div id="menu-screen" class="screen-overlay">
+                <div class="mascot-icon">
+                    <div class="m-ear-l"></div><div class="m-ear-r"></div>
+                    <div class="m-head"><div class="m-eye-l"></div><div class="m-eye-r"></div></div>
+                </div>
+                <h1>e621 DATA_SORT</h1>
+                <p style="max-width: 320px; line-height: 1.5; color: #687e96;">
+                    The database taxonomy is broken! Click/Tap and drag the falling tags into their proper index columns below before they touch down.
+                </p>
+                <button class="btn" onclick="startGame()">Initialize Core</button>
+            </div>
+
+            <!-- GAME OVER INTERFACE SCREEN -->
+            <div id="gameover-screen" class="screen-overlay" style="display: none;">
+                <h1 style="color: #ff3333;">DATABASE OVERFLOW</h1>
+                <p style="font-size: 16px;">Final Index Score: <span id="final-score" class="score-val">0</span></p>
+                <button class="btn" onclick="startGame()">Remap Memory</button>
+            </div>
+
+        </div>
+
+        <!-- Target Bin Triggers -->
+        <div id="receptacle-bar">
+            <div class="bin bin-artist" id="bin-artist">ARTIST<br><span style="font-size:9px;opacity:0.7;">(e.g., any_name)</span></div>
+            <div class="bin bin-species" id="bin-species">SPECIES<br><span style="font-size:9px;opacity:0.7;">(e.g., feline, canine)</span></div>
+            <div class="bin bin-meta" id="bin-meta">META<br><span style="font-size:9px;opacity:0.7;">(e.g., high_res, scale)</span></div>
+        </div>
+    </div>
+
+    <script>
+        // Game configuration dataset containing real e621 tag layout structure variants
+        const tagDataset = [
+            { text: "kemono", cat: "species" },
+            { text: "canine", cat: "species" },
+            { text: "feline", cat: "species" },
+            { text: "dragon", cat: "species" },
+            { text: "gryphon", cat: "species" },
+            { text: "equine", cat: "species" },
+            { text: "digital_media_(artwork)", cat: "meta" },
+            { text: "high_res", cat: "meta" },
+            { text: "conditional_dnp", cat: "meta" },
+            { text: "absurd_res", cat: "meta" },
+            { text: "signature", cat: "meta" },
+            { text: "patched_v7", cat: "meta" },
+            { text: "hlc", cat: "artist" },
+            { text: "miles_df", cat: "artist" },
+            { text: "zhivago", cat: "artist" },
+            { text: "glitch", cat: "artist" },
+            { text: "unknowable_entity", cat: "species" },
+            { text: "vector_trace", cat: "meta" }
+        ];
+
+        let gameActive = false;
+        let score = 0;
+        let overflowCount = 0;
+        const maxOverflow = 5;
+        let spawnInterval;
+        let loopInterval;
+        let activeTags = [];
+        let baseSpeed = 1.2;
+        let speedMultiplier = 1.0;
+
+        // Interactive Pointer Object state mappings across platforms
+        let dragTarget = null;
+        let dragOffsetY = 0;
+        let dragOffsetX = 0;
+
+        const viewport = document.getElementById('viewport');
+        const uiScore = document.getElementById('ui-score');
+        const uiOverflow = document.getElementById('ui-overflow');
+
+        function startGame() {
+            // Reset System Memory Data Maps
+            document.getElementById('menu-screen').style.display = 'none';
+            document.getElementById('gameover-screen').style.display = 'none';
+            
+            // Purge remaining active visual dom node loops
+            activeTags.forEach(t => t.element.remove());
+            activeTags = [];
+            
+            score = 0;
+            overflowCount = 0;
+            baseSpeed = 1.2;
+            speedMultiplier = 1.0;
+            uiScore.innerText = score;
+            uiOverflow.innerText = `0/${maxOverflow}`;
+            gameActive = true;
+
+            // Initialize Event Core Loops
+            clearInterval(spawnInterval);
+            clearInterval(loopInterval);
+            
+            spawnInterval = setInterval(spawnTag, 2200);
+            loopInterval = setInterval(updatePhysicsLoop, 1000 / 60); // 60 FPS update matrix
+        }
+
+        function spawnTag() {
+            if (!gameActive) return;
+
+            const randomTemplate = tagDataset[Math.floor(Math.random() * tagDataset.length)];
+            
+            const el = document.createElement('div');
+            el.className = 'tag-block';
+            el.innerText = randomTemplate.text;
+            
+            // Enforce color assignments strictly based on e621 tag taxonomy specifications
+            if (randomTemplate.cat === 'artist') el.style.color = '#f2ac44';
+            if (randomTemplate.cat === 'species') el.style.color = '#ed5f5f';
+            if (randomTemplate.cat === 'meta') el.style.color = '#c0a0c0';
+
+            viewport.appendChild(el);
+
+            // Bounds calculations ensuring nodes stay clean inside Discord Panel view sizes
+            const padding = 60;
+            const spawnX = padding + Math.random() * (viewport.clientWidth - (padding * 2));
+            
+            el.style.left = `${spawnX}px`;
+            el.style.top = `-40px`;
+
+            const tagObject = {
+                element: el,
+                category: randomTemplate.cat,
+                x: spawnX,
+                y: -40,
+                isDragged: false
+            };
+
+            // Touch / Click Multi-mode Interaction Wire Hooks
+            const startDrag = (clientX, clientY) => {
+                if (!gameActive) return;
+                dragTarget = tagObject;
+                tagObject.isDragged = true;
+                
+                const rect = el.getBoundingClientRect();
+                const viewRect = viewport.getBoundingClientRect();
+                
+                dragOffsetX = clientX - rect.left - (rect.width / 2);
+                dragOffsetY = clientY - rect.top;
+                el.style.zIndex = 1000;
+            };
+
+            el.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY));
+            el.addEventListener('touchstart', (e) => {
+                if(e.touches.length > 0) startDrag(e.touches[0].clientX, e.touches[0].clientY);
+            }, {passive: true});
+
+            activeTags.push(tagObject);
+        }
+
+        // Global move processing frame pipelines
+        const processMove = (clientX, clientY) => {
+            if (!dragTarget || !gameActive) return;
+            const viewRect = viewport.getBoundingClientRect();
+            
+            let currentX = clientX - viewRect.left;
+            let currentY = clientY - viewRect.top;
+
+            // Lock boundaries securely within game window walls
+            currentX = Math.max(20, Math.min(viewport.clientWidth - 20, currentX));
+            currentY = Math.max(0, Math.min(viewport.clientHeight + 40, currentY));
+
+            dragTarget.x = currentX;
+            dragTarget.y = currentY;
+            
+            dragTarget.element.style.left = `${currentX}px`;
+            dragTarget.element.style.top = `${currentY}px`;
+        };
+
+        window.addEventListener('mousemove', (e) => processMove(e.clientX, e.clientY));
+        window.addEventListener('touchmove', (e) => {
+            if (dragTarget && e.touches.length > 0) processMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, {passive: true});
+
+        const processRelease = () => {
+            if (!dragTarget) return;
+            
+            const obj = dragTarget;
+            dragTarget = null;
+            obj.isDragged = false;
+            obj.element.style.zIndex = '';
+
+            // Check if user successfully released item over a storage destination bin
+            if (obj.y >= viewport.clientHeight - 40) {
+                evaluatePlacement(obj);
+            }
+        };
+
+        window.addEventListener('mouseup', processRelease);
+        window.addEventListener('touchend', processRelease);
+
+        function updatePhysicsLoop() {
+            if (!gameActive) return;
+
+            // Speed scales up slightly as score rises to maintain complexity curve
+            speedMultiplier = 1.0 + (score * 0.04);
+            const currentSpeed = baseSpeed * speedMultiplier;
+
+            for (let i = activeTags.length - 1; i >= 0; i--) {
+                const obj = activeTags[i];
+                
+                if (!obj.isDragged) {
+                    obj.y += currentSpeed;
+                    obj.element.style.top = `${obj.y}px`;
+
+                    // If entity cuts below screen threshold line naturally
+                    if (obj.y >= viewport.clientHeight) {
+                        obj.element.remove();
+                        activeTags.splice(i, 1);
+                        triggerOverflow();
+                    }
+                }
+            }
+        }
+
+        function evaluatePlacement(obj) {
+            const sectionWidth = viewport.clientWidth / 3;
+            let targetBinId = '';
+            let chosenCategory = '';
+
+            if (obj.x < sectionWidth) {
+                chosenCategory = 'artist';
+                targetBinId = 'bin-artist';
+            } else if (obj.x < sectionWidth * 2) {
+                chosenCategory = 'species';
+                targetBinId = 'bin-species';
+            } else {
+                chosenCategory = 'meta';
+                targetBinId = 'bin-meta';
+            }
+
+            const targetBinElement = document.getElementById(targetBinId);
+
+            // Clean DOM node and filter arrays immediately out of loops
+            obj.element.remove();
+            const index = activeTags.indexOf(obj);
+            if (index > -1) activeTags.splice(index, 1);
+
+            if (chosenCategory === obj.category) {
+                // Correct match sequence path
+                score++;
+                uiScore.innerText = score;
+                flashBin(targetBinElement, 'flash-green');
+            } else {
+                // Misclassified match sequence path
+                flashBin(targetBinElement, 'flash-red');
+                triggerOverflow();
+            }
+        }
+
+        function flashBin(el, className) {
+            el.classList.add(className);
+            setTimeout(() => el.classList.remove(className), 250);
+        }
+
+        function triggerOverflow() {
+            overflowCount++;
+            uiOverflow.innerText = `${overflowCount}/${maxOverflow}`;
+            
+            if (overflowCount >= maxOverflow) {
+                endGameMatrix();
+            }
+        }
+
+        function endGameMatrix() {
+            gameActive = false;
+            clearInterval(spawnInterval);
+            clearInterval(loopInterval);
+            
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('gameover-screen').style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
